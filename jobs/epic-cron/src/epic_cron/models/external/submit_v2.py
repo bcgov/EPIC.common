@@ -77,4 +77,5 @@ class SubmitAccountUserV2(Base):
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, nullable=False)
+    inactivity_tracking_started_at = Column(DateTime, nullable=False)
     last_login_at = Column(DateTime, nullable=True)
