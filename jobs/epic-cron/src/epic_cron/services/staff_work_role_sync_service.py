@@ -5,6 +5,10 @@ from sqlalchemy import MetaData, Table, select
 from epic_cron.models.db import init_db, session_scope
 from epic_cron.services.submit_api_service import SubmitApiService
 
+RESPONSIBLE_EPD_ROLE_ID = 1
+TEAM_LEAD_ROLE_ID = 2
+TEAM_LEAD_ROLE_IDS = frozenset({RESPONSIBLE_EPD_ROLE_ID, TEAM_LEAD_ROLE_ID})
+
 
 class StaffWorkRoleSyncService:
     """Service to sync staff work roles from track to submit."""
@@ -77,9 +81,9 @@ class StaffWorkRoleSyncService:
         Returns:
             "TEAM_LEAD" or "TEAM_MEMBER"
         """
-        # TEAM_LEAD (role_id=2) maps to "TEAM_LEAD"
+        # Responsible EPD (role_id=1) and TEAM_LEAD (role_id=2) map to "TEAM_LEAD"
         # All others map to "TEAM_MEMBER"
-        if role_id == 2:
+        if role_id in TEAM_LEAD_ROLE_IDS:
             return "TEAM_LEAD"
         return "TEAM_MEMBER"
 
