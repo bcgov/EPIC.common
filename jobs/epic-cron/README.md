@@ -10,7 +10,8 @@ inserting obligations, and creating/removing their submission packages) lives in
 submit-api endpoint per project, so the business rules are not duplicated.
 
 - Run: `python3 invoke_jobs.py SYNC_REPORT` (or `./run_sync_report.sh`). Scheduled
-  daily at midnight.
+  hourly from 7am to 6pm Pacific (UTC-7) on weekdays. The crontab is in UTC, so this
+  takes two entries: `0 14-23 * * 1-5` and `0 0-1 * * 2-6`.
 - Scope: projects that have an `account_projects` entry in Submit.
 - Call: `POST {SUBMIT_API_BASE_URL}/api/projects/{project_id}/report-packages/sync`,
   authorized with the Keycloak service account (`SERVICE_ACCOUNT_ID` /
