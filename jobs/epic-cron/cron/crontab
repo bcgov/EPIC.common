@@ -11,8 +11,10 @@
 */5 * * * * default cd /epic-cron && ./run_centre_emailer.sh
 # SYNC APPROVED CONDITION - Runs at 5pm on weekdays
 0 17 * * 1-5 default cd /epic-cron && ./run_approved_condition.sh
-# SYNC REPORTS - Runs daily at midnight
-0 0 * * * default cd /epic-cron && ./run_sync_report.sh
+# SYNC REPORTS - Runs hourly, 7am to 6pm Pacific (UTC-7) on weekdays. Times are UTC,
+# so the 5pm and 6pm runs fall on the next UTC day (Tue-Sat).
+0 14-23 * * 1-5 default cd /epic-cron && ./run_sync_report.sh
+0 0-1 * * 2-6 default cd /epic-cron && ./run_sync_report.sh
 # SYNC STAFF WORK ROLE - Runs daily at midnight
 0 0 * * * default cd /epic-cron && ./run_staff_work_role_sync.sh
 # DEACTIVATE INACTIVE USERS - Runs daily overnight (07:00 UTC ~ midnight Pacific)
