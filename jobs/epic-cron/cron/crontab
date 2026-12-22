@@ -13,8 +13,8 @@
 0 17 * * 1-5 default cd /epic-cron && ./run_approved_condition.sh
 # SYNC REPORTS - Runs daily at midnight
 0 0 * * * default cd /epic-cron && ./run_sync_report.sh
-# SYNC STAFF WORK ROLE - Runs daily at midnight
-0 0 * * * default cd /epic-cron && ./run_staff_work_role_sync.sh
+# EXTRACT WORK THEN SYNC STAFF WORK ROLE - Runs hourly at minute 15. Staff sync runs only after the work extraction succeeds.
+15 * * * * default cd /epic-cron && ./run_work_extract_and_staff_sync.sh
 # DEACTIVATE INACTIVE USERS - Runs daily overnight (07:00 UTC ~ midnight Pacific)
 0 7 * * * default cd /epic-cron && ./run_deactivate_inactive_users.sh
 # An empty line is required at the end of this file for a valid cron file
