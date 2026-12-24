@@ -63,24 +63,65 @@ jobs:
           JOB_ARGS: ${{ inputs.arguments }}
         run: |
           case "$JOB_LABEL" in
-            "Submit - Project sync")                    script="run_project_cron_submit.sh" ;;
-            "Compliance - Project sync")                script="run_project_cron_compliance.sh" ;;
-            "Condition - Project sync")                 script="run_project_cron_condition.sh" ;;
-            "Submit - Send queued emails")              script="run_emailer.sh" ;;
-            "Submit - Virus scan documents")            script="run_submit_virus_scan.sh" ;;
-            "Centre - Send queued emails")              script="run_centre_emailer.sh" ;;
-            "Centre - Pending access request reminder") script="run_pending_access_reminder.sh" ;;
-            "Approved conditions - Sync")               script="run_approved_condition.sh" ;;
-            "Reports - Sync")                           script="run_sync_report.sh" ;;
-            "Users - Deactivate inactive users")        script="run_deactivate_inactive_users.sh" ;;
-            "Track - Extract phases")                   script="run_phase_extractor.sh" ;;
-            "Track - Extract works")                    script="run_work_extractor.sh" ;;
-            "Track - Sync staff work roles")            script="run_staff_work_role_sync.sh" ;;
-            "Track - Extract works and sync staff")     script="run_work_extract_and_staff_sync.sh" ;;
-            "EPIC Public - Extract documents")          script="run_epic_public_extractor.sh" ;;
-            "SSL - Certificate expiry check")           script="run_ssl_checker.sh" ;;
+            "Submit - Project sync")
+              script="run_project_cron_submit.sh"
+              desc="Copies projects from EPIC.track into the Submit database. With v2 it also syncs proponents first, then updates proponent eligibility status after the project sync. Use v1 for the legacy schema." ;;
+            "Compliance - Project sync")
+              script="run_project_cron_compliance.sh"
+              desc="Copies projects from EPIC.track into the Compliance database." ;;
+            "Condition - Project sync")
+              script="run_project_cron_condition.sh"
+              desc="Copies projects from EPIC.track into the Condition database." ;;
+            "Submit - Send queued emails")
+              script="run_emailer.sh"
+              desc="Sends pending Submit notification emails through CHES. Run it after an action that should trigger an email." ;;
+            "Submit - Virus scan documents")
+              script="run_submit_virus_scan.sh"
+              desc="Scans newly uploaded Submit documents with ClamAV and updates their scan status. Documents are scanned after the configured delay." ;;
+            "Centre - Send queued emails")
+              script="run_centre_emailer.sh"
+              desc="Sends pending EPIC.centre emails (for example access requested, granted or denied) through CHES." ;;
+            "Centre - Pending access request reminder")
+              script="run_pending_access_reminder.sh"
+              desc="Emails a reminder about EPIC.centre access requests that have been pending longer than the configured number of hours." ;;
+            "Approved conditions - Sync")
+              script="run_approved_condition.sh"
+              desc="Syncs approved conditions from the Condition service into Submit." ;;
+            "Reports - Sync")
+              script="run_sync_report.sh"
+              desc="Syncs report data into the reporting tables." ;;
+            "Users - Deactivate inactive users")
+              script="run_deactivate_inactive_users.sh"
+              desc="Deactivates user accounts that have been inactive beyond the allowed period. This changes user data, so use with care." ;;
+            "Track - Extract phases")
+              script="run_phase_extractor.sh"
+              desc="Extracts phase data from EPIC.track." ;;
+            "Track - Extract works")
+              script="run_work_extractor.sh"
+              desc="Full work extraction: syncs Submit projects (and proponents for v2), extracts phases, then extracts works and syncs their phases." ;;
+            "Track - Sync staff work roles")
+              script="run_staff_work_role_sync.sh"
+              desc="Syncs staff role assignments on works from EPIC.track. Works must already exist, so run the work extraction first if needed." ;;
+            "Track - Extract works and sync staff")
+              script="run_work_extract_and_staff_sync.sh"
+              desc="Runs the full work extraction, then syncs staff work roles. The staff sync only runs if the extraction succeeds." ;;
+            "EPIC Public - Extract documents")
+              script="run_epic_public_extractor.sh"
+              desc="Pulls documents (orders, certificates, exemption orders) from the public EPIC site search." ;;
+            "SSL - Certificate expiry check")
+              script="run_ssl_checker.sh"
+              desc="Checks the SSL certificates of all active application URLs, then queues the scheduled expiry digest email if one is due." ;;
             *) echo "Unknown job: $JOB_LABEL"; exit 1 ;;
           esac
+          {
+            echo "### $JOB_LABEL"
+            echo ""
+            echo "$desc"
+            echo ""
+            echo "- Script: \`$script\`"
+            echo "- Environment: \`${{ inputs.environment }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Description: $desc"
           args="$JOB_ARGS"
           if [ -z "$args" ] && [ "$JOB_LABEL" = "Submit - Project sync" ]; then
             args="v2"
