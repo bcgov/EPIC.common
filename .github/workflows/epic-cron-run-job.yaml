@@ -127,7 +127,7 @@ jobs:
             args="v2"
           fi
           # Only allow simple tokens (letters, digits, space, . _ - =) to avoid shell injection.
-          if ! printf '%s' "$args" | grep -Eq '^[A-Za-z0-9 ._=-]*$'; then
+          if [[ ! "$args" =~ ^[A-Za-z0-9\ ._=-]*$ ]]; then
             echo "Arguments contain unsupported characters."; exit 1
           fi
           echo "script=$script" >> "$GITHUB_OUTPUT"
