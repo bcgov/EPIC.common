@@ -26,6 +26,11 @@ on:
           - "Track - Extract works and sync staff"
           - "EPIC Public - Extract documents"
           - "SSL - Certificate expiry check"
+      arguments:
+        description: "Optional arguments for the job, e.g. v1 or v2. Leave blank for the default (v2 for Submit - Project sync, none for other jobs)."
+        required: false
+        type: string
+        default: ""
       environment:
         description: "Which environment?"
         required: true
@@ -55,6 +60,7 @@ jobs:
         id: resolve
         env:
           JOB_LABEL: ${{ inputs.job }}
+          JOB_ARGS: ${{ inputs.arguments }}
         run: |
           case "$JOB_LABEL" in
             "Submit - Project sync")                    script="run_project_cron_submit.sh" ;;
@@ -75,8 +81,17 @@ jobs:
             "SSL - Certificate expiry check")           script="run_ssl_checker.sh" ;;
             *) echo "Unknown job: $JOB_LABEL"; exit 1 ;;
           esac
+          args="$JOB_ARGS"
+          if [ -z "$args" ] && [ "$JOB_LABEL" = "Submit - Project sync" ]; then
+            args="v2"
+          fi
+          # Only allow simple tokens (letters, digits, space, . _ - =) to avoid shell injection.
+          if ! printf '%s' "$args" | grep -Eq '^[A-Za-z0-9 ._=-]*$'; then
+            echo "Arguments contain unsupported characters."; exit 1
+          fi
           echo "script=$script" >> "$GITHUB_OUTPUT"
-          echo "Selected '$JOB_LABEL' -> $script"
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+          echo "Selected '$JOB_LABEL' -> $script $args"
 
       - name: Login Openshift
         run: |
@@ -85,8 +100,10 @@ jobs:
       - name: Run job in epic-cron pod
         env:
           SCRIPT: ${{ steps.resolve.outputs.script }}
+          ARGS: ${{ steps.resolve.outputs.args }}
           NAMESPACE: ${{ secrets.OPENSHIFT_REPOSITORY }}-${{ inputs.environment }}
         run: |
-          echo "Running $SCRIPT in $NAMESPACE"
+          echo "Running $SCRIPT $ARGS in $NAMESPACE"
+          # Arguments are validated in the previous step; word splitting is intentional.
           oc exec -n "$NAMESPACE" "deployment/$APP_NAME" -- \
-            bash -c "cd /epic-cron && ./$SCRIPT"
+            bash -c "cd /epic-cron && ./$SCRIPT $ARGS"
