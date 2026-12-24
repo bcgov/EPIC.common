@@ -1,0 +1,92 @@
+name: EPIC CRON Run Job
+# Lets testers run a single cron job on demand from the GitHub Actions UI
+# (Actions > EPIC CRON Run Job > Run workflow). It runs the job's script
+# inside the already running epic-cron pod, so it uses the same config and secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Which job do you want to run?"
+        required: true
+        type: choice
+        options:
+          - "Submit - Project sync"
+          - "Compliance - Project sync"
+          - "Condition - Project sync"
+          - "Submit - Send queued emails"
+          - "Submit - Virus scan documents"
+          - "Centre - Send queued emails"
+          - "Centre - Pending access request reminder"
+          - "Approved conditions - Sync"
+          - "Reports - Sync"
+          - "Users - Deactivate inactive users"
+          - "Track - Extract phases"
+          - "Track - Extract works"
+          - "Track - Sync staff work roles"
+          - "Track - Extract works and sync staff"
+          - "EPIC Public - Extract documents"
+          - "SSL - Certificate expiry check"
+      environment:
+        description: "Which environment?"
+        required: true
+        type: choice
+        default: "dev"
+        options:
+          - dev
+          - test
+defaults:
+  run:
+    shell: bash
+env:
+  APP_NAME: "epic-cron"
+jobs:
+  run-cron-job:
+    runs-on: ubuntu-22.04
+    if: github.repository == 'bcgov/EPIC.common'
+    timeout-minutes: 60
+    environment:
+      name: ${{ inputs.environment }}
+    # Prevent the same job from running twice at once in the same environment.
+    concurrency:
+      group: epic-cron-run-${{ inputs.environment }}-${{ inputs.job }}
+      cancel-in-progress: false
+    steps:
+      - name: Resolve script for selected job
+        id: resolve
+        env:
+          JOB_LABEL: ${{ inputs.job }}
+        run: |
+          case "$JOB_LABEL" in
+            "Submit - Project sync")                    script="run_project_cron_submit.sh" ;;
+            "Compliance - Project sync")                script="run_project_cron_compliance.sh" ;;
+            "Condition - Project sync")                 script="run_project_cron_condition.sh" ;;
+            "Submit - Send queued emails")              script="run_emailer.sh" ;;
+            "Submit - Virus scan documents")            script="run_submit_virus_scan.sh" ;;
+            "Centre - Send queued emails")              script="run_centre_emailer.sh" ;;
+            "Centre - Pending access request reminder") script="run_pending_access_reminder.sh" ;;
+            "Approved conditions - Sync")               script="run_approved_condition.sh" ;;
+            "Reports - Sync")                           script="run_sync_report.sh" ;;
+            "Users - Deactivate inactive users")        script="run_deactivate_inactive_users.sh" ;;
+            "Track - Extract phases")                   script="run_phase_extractor.sh" ;;
+            "Track - Extract works")                    script="run_work_extractor.sh" ;;
+            "Track - Sync staff work roles")            script="run_staff_work_role_sync.sh" ;;
+            "Track - Extract works and sync staff")     script="run_work_extract_and_staff_sync.sh" ;;
+            "EPIC Public - Extract documents")          script="run_epic_public_extractor.sh" ;;
+            "SSL - Certificate expiry check")           script="run_ssl_checker.sh" ;;
+            *) echo "Unknown job: $JOB_LABEL"; exit 1 ;;
+          esac
+          echo "script=$script" >> "$GITHUB_OUTPUT"
+          echo "Selected '$JOB_LABEL' -> $script"
+
+      - name: Login Openshift
+        run: |
+          oc login --server=${{ secrets.OPENSHIFT_LOGIN_REGISTRY }} --token=${{ secrets.OPENSHIFT_SA_TOKEN }}
+
+      - name: Run job in epic-cron pod
+        env:
+          SCRIPT: ${{ steps.resolve.outputs.script }}
+          NAMESPACE: ${{ secrets.OPENSHIFT_REPOSITORY }}-${{ inputs.environment }}
+        run: |
+          echo "Running $SCRIPT in $NAMESPACE"
+          oc exec -n "$NAMESPACE" "deployment/$APP_NAME" -- \
+            bash -c "cd /epic-cron && ./$SCRIPT"
