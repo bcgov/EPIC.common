@@ -1,0 +1,150 @@
+name: EPIC CRON Run Job
+# Lets testers run a single cron job on demand from the GitHub Actions UI
+# (Actions > EPIC CRON Run Job > Run workflow). It runs the job's script
+# inside the already running epic-cron pod, so it uses the same config and secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Which job do you want to run?"
+        required: true
+        type: choice
+        options:
+          - "Submit - Project sync"
+          - "Compliance - Project sync"
+          - "Condition - Project sync"
+          - "Submit - Send queued emails"
+          - "Submit - Virus scan documents"
+          - "Centre - Send queued emails"
+          - "Centre - Pending access request reminder"
+          - "Approved conditions - Sync"
+          - "Reports - Sync"
+          - "Users - Deactivate inactive users"
+          - "Track - Extract phases"
+          - "Track - Extract works"
+          - "Track - Sync staff work roles"
+          - "Track - Extract works and sync staff"
+          - "EPIC Public - Extract documents"
+          - "SSL - Certificate expiry check"
+      arguments:
+        description: "Optional arguments for the job, e.g. v1 or v2. Leave blank for the default (v2 for Submit - Project sync, none for other jobs)."
+        required: false
+        type: string
+        default: ""
+      environment:
+        description: "Which environment?"
+        required: true
+        type: choice
+        default: "dev"
+        options:
+          - dev
+          - test
+defaults:
+  run:
+    shell: bash
+env:
+  APP_NAME: "epic-cron"
+jobs:
+  run-cron-job:
+    runs-on: ubuntu-22.04
+    if: github.repository == 'bcgov/EPIC.common'
+    timeout-minutes: 60
+    environment:
+      name: ${{ inputs.environment }}
+    # Prevent the same job from running twice at once in the same environment.
+    concurrency:
+      group: epic-cron-run-${{ inputs.environment }}-${{ inputs.job }}
+      cancel-in-progress: false
+    steps:
+      - name: Resolve script for selected job
+        id: resolve
+        env:
+          JOB_LABEL: ${{ inputs.job }}
+          JOB_ARGS: ${{ inputs.arguments }}
+        run: |
+          case "$JOB_LABEL" in
+            "Submit - Project sync")
+              script="run_project_cron_submit.sh"
+              desc="Copies projects from EPIC.track into the Submit database. With v2 it also syncs proponents first, then updates proponent eligibility status after the project sync. Use v1 for the legacy schema." ;;
+            "Compliance - Project sync")
+              script="run_project_cron_compliance.sh"
+              desc="Copies projects from EPIC.track into the Compliance database." ;;
+            "Condition - Project sync")
+              script="run_project_cron_condition.sh"
+              desc="Copies projects from EPIC.track into the Condition database." ;;
+            "Submit - Send queued emails")
+              script="run_emailer.sh"
+              desc="Sends pending Submit notification emails through CHES. Run it after an action that should trigger an email." ;;
+            "Submit - Virus scan documents")
+              script="run_submit_virus_scan.sh"
+              desc="Scans newly uploaded Submit documents with ClamAV and updates their scan status. Documents are scanned after the configured delay." ;;
+            "Centre - Send queued emails")
+              script="run_centre_emailer.sh"
+              desc="Sends pending EPIC.centre emails (for example access requested, granted or denied) through CHES." ;;
+            "Centre - Pending access request reminder")
+              script="run_pending_access_reminder.sh"
+              desc="Emails a reminder about EPIC.centre access requests that have been pending longer than the configured number of hours." ;;
+            "Approved conditions - Sync")
+              script="run_approved_condition.sh"
+              desc="Syncs approved conditions from the Condition service into Submit." ;;
+            "Reports - Sync")
+              script="run_sync_report.sh"
+              desc="Syncs report data into the reporting tables." ;;
+            "Users - Deactivate inactive users")
+              script="run_deactivate_inactive_users.sh"
+              desc="Deactivates user accounts that have been inactive beyond the allowed period. This changes user data, so use with care." ;;
+            "Track - Extract phases")
+              script="run_phase_extractor.sh"
+              desc="Extracts phase data from EPIC.track." ;;
+            "Track - Extract works")
+              script="run_work_extractor.sh"
+              desc="Full work extraction: syncs Submit projects (and proponents for v2), extracts phases, then extracts works and syncs their phases." ;;
+            "Track - Sync staff work roles")
+              script="run_staff_work_role_sync.sh"
+              desc="Syncs staff role assignments on works from EPIC.track. Works must already exist, so run the work extraction first if needed." ;;
+            "Track - Extract works and sync staff")
+              script="run_work_extract_and_staff_sync.sh"
+              desc="Runs the full work extraction, then syncs staff work roles. The staff sync only runs if the extraction succeeds." ;;
+            "EPIC Public - Extract documents")
+              script="run_epic_public_extractor.sh"
+              desc="Pulls documents (orders, certificates, exemption orders) from the public EPIC site search." ;;
+            "SSL - Certificate expiry check")
+              script="run_ssl_checker.sh"
+              desc="Checks the SSL certificates of all active application URLs, then queues the scheduled expiry digest email if one is due." ;;
+            *) echo "Unknown job: $JOB_LABEL"; exit 1 ;;
+          esac
+          {
+            echo "### $JOB_LABEL"
+            echo ""
+            echo "$desc"
+            echo ""
+            echo "- Script: \`$script\`"
+            echo "- Environment: \`${{ inputs.environment }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Description: $desc"
+          args="$JOB_ARGS"
+          if [ -z "$args" ] && [ "$JOB_LABEL" = "Submit - Project sync" ]; then
+            args="v2"
+          fi
+          # Only allow simple tokens (letters, digits, space, . _ - =) to avoid shell injection.
+          if [[ ! "$args" =~ ^[A-Za-z0-9\ ._=-]*$ ]]; then
+            echo "Arguments contain unsupported characters."; exit 1
+          fi
+          echo "script=$script" >> "$GITHUB_OUTPUT"
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+          echo "Selected '$JOB_LABEL' -> $script $args"
+
+      - name: Login Openshift
+        run: |
+          oc login --server=${{ secrets.OPENSHIFT_LOGIN_REGISTRY }} --token=${{ secrets.OPENSHIFT_SA_TOKEN }}
+
+      - name: Run job in epic-cron pod
+        env:
+          SCRIPT: ${{ steps.resolve.outputs.script }}
+          ARGS: ${{ steps.resolve.outputs.args }}
+          NAMESPACE: ${{ secrets.OPENSHIFT_REPOSITORY }}-${{ inputs.environment }}
+        run: |
+          echo "Running $SCRIPT $ARGS in $NAMESPACE"
+          # Arguments are validated in the previous step; word splitting is intentional.
+          oc exec -n "$NAMESPACE" "deployment/$APP_NAME" -- \
+            bash -c "cd /epic-cron && ./$SCRIPT $ARGS"

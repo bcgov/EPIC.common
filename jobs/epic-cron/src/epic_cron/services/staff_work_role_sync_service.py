@@ -96,7 +96,8 @@ class StaffWorkRoleSyncService:
         This method:
         1. Fetches active staff work roles from track database
         2. Fetches existing staff user works from submit API
-        3. Compares and determines what needs to be created/updated/deleted
+        3. Syncs every track pair (idempotent, repairs missing Keycloak groups)
+           and determines what needs to be deleted
         4. Calls submit API to perform the changes
         """
         current_app.logger.info("Starting staff work role synchronization...")
@@ -158,12 +159,11 @@ class StaffWorkRoleSyncService:
         to_sync = []
         to_delete = []
         
-        # Find items to sync (in track but not in submit, or role changed)
+        # Sync every pair from track, including ones already matching in submit.
+        # The submit API call is idempotent and re-checks the Keycloak group,
+        # so a missing group is repaired even when the DB record is unchanged.
         for (email, work_id), track_role in track_email_work_map.items():
-            submit_role = submit_email_work_map.get((email, work_id))
-            if submit_role is None or submit_role != track_role:
-                # Doesn't exist or role changed - sync it
-                to_sync.append((email, work_id, track_role))
+            to_sync.append((email, work_id, track_role))
         
         # Find items to delete (in submit but not in track)
         for (email, work_id), submit_role in submit_email_work_map.items():
